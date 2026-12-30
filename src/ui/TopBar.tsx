@@ -5,7 +5,7 @@ import { SCALE_IDS, STEPS_PER_BAR } from '../core/types.ts';
 import type { ScaleId } from '../core/types.ts';
 import { GENRES } from '../core/genres.ts';
 import { keyName, NOTE_NAMES, SCALES } from '../core/theory.ts';
-import { songSeconds, stepSeconds } from '../core/timing.ts';
+import { clock, songSeconds, stepSeconds } from '../core/timing.ts';
 import {
   cuePosition, duplicateTrack, exportProject, host, openShelf, readBar, renameTrack, rewind, setBpm, setKey, setLoop, setMode, setSwing, setVolume, togglePlay,
 } from '../state/actions.ts';
@@ -39,8 +39,6 @@ function Mark(): ReactNode {
 
 /** Share, comments and who is here, drawn by Claude when the studio is opened as an artifact. Nothing anywhere else. */
 const HostTools = (): ReactNode => hosted() && <div className="flex items-center gap-1">{['claude-people', 'claude-comment', 'claude-share'].map((tag) => createElement(tag, { key: tag }))}</div>;
-
-const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export function Position({ compact = false }: { compact?: boolean }): ReactNode {
   const bar = useRef<HTMLSpanElement>(null);

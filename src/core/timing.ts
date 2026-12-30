@@ -1,5 +1,5 @@
 /** Swing and song-position maths shared by the engine, MIDI export and the editors. */
-import { CELL_STEPS, CHANNEL_IDS, CHANNELS, STEPS_PER_BAR } from './types.ts';
+import { CELL_STEPS, CHANNEL_IDS, CHANNELS, sounding, STEPS_PER_BAR } from './types.ts';
 import type { ChannelId, Note, Pattern, Project, Section } from './types.ts';
 import { hash01 } from './rng.ts';
 
@@ -35,6 +35,35 @@ export function sectionStarts(sections: readonly Section[]): number[] {
   }
   return out;
 }
+/** Seconds as minutes and seconds, such as 1:05. */
+export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+/**
+ * The step where a song has filled up: the first block in which at least three quarters of its busiest block plays, kick
+ * included. Slow starters are not skipped by more than 75 seconds; they get the fullest block before that.
+ */
+export function fullFrom(p: Pick<Project, 'sections' | 'channels' | 'bpm'>): number {
+  const on = sounding(p.channels).filter((ch) => ch !== 'fx');
+  const starts = sectionStarts(p.sections);
+  const blocks = p.sections.flatMap((s, i) => s.cells.kick.map((kick, k) => ({
+    at: (starts[i] as number) * STEPS_PER_BAR + k * CELL_STEPS, kick: kick !== null || !on.includes('kick'), count: on.filter((ch) => s.cells[ch][k]).length,
+  })));
+  const most = Math.max(0, ...blocks.map((b) => b.count));
+  const early = blocks.filter((b) => b.kick && b.at * stepSeconds(p.bpm) <= 75);
+  const best = Math.max(0, ...early.map((b) => b.count));
+  return early.find((b) => b.count >= Math.min(best, most * 0.75))?.at ?? 0;
+}
+
+/** The step where a channel next plays after the given block, or null if it stays silent to the end. */
+export function nextEntry(sections: readonly Section[], ch: ChannelId, section: number, cell: number): number | null {
+  const starts = sectionStarts(sections);
+  for (let i = Math.max(0, section); i < sections.length; i++) {
+    const row = (sections[i] as Section).cells[ch];
+    for (let k = i === section ? cell + 1 : 0; k < row.length; k++) if (row[k]) return (starts[i] as number) * STEPS_PER_BAR + k * CELL_STEPS;
+  }
+  return null;
+}
+
 export const songBars = (sections: readonly Section[]): number => sections.reduce((n, s) => n + s.bars, 0);
 export const songSeconds = (p: Pick<Project, 'sections' | 'bpm'>): number => songBars(p.sections) * STEPS_PER_BAR * stepSeconds(p.bpm);
 

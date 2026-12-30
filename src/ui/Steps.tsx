@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 import { CELL_STEPS, CHANNEL_IDS, CHANNELS, isMelodic, slotLetter, sounding } from '../core/types.ts';
 import type { ChannelId, Pattern, Project } from '../core/types.ts';
-import { sectionStarts } from '../core/timing.ts';
+import { clock, nextEntry, sectionStarts, stepSeconds } from '../core/timing.ts';
 import {
   clearPattern, copyPattern, deletePattern, duplicatePattern, euclidFill, exportPatternMidi, host, newPattern, pastePattern, randomise, renamePattern, resizePattern, select, selectSlot,
   setStep, setStepField, setSwing, setView, shelvePattern, shiftPattern, toggleMute, toggleSolo, vary,
@@ -106,11 +106,29 @@ function Swing(): ReactNode {
   );
 }
 
+/** Why a row is silent, for the ones that are. */
+function useSilence(ch: ChannelId, resting: boolean): string | null {
+  const layout = useLayout();
+  const muted = useLab((s) => s.project.channels[ch].mute);
+  const heard = useLab((s) => sounding(s.project.channels).includes(ch));
+  const plain = useLab((s) => s.mode === 'song' && !s.loop.on);
+  const sections = useLab((s) => s.project.sections);
+  const bpm = useLab((s) => s.project.bpm);
+  const section = useNow((s) => s.section);
+  const cell = useNow((s) => s.cell);
+  // Wider screens show this with the M and S buttons.
+  if (!heard) return layout === 'phone' ? (muted ? 'Switched off' : 'Another part is solo') : null;
+  if (!resting || !plain) return null;
+  const at = nextEntry(sections, ch, section, cell);
+  return at === null ? 'Finished' : `Comes in at ${clock(at * stepSeconds(bpm))}`;
+}
+
 const Row = memo(function Row({ ch, from, zoom }: { ch: ChannelId; from: number; zoom: number }): ReactNode {
   const info = CHANNELS[ch];
   const selected = useLab((s) => s.selected === ch);
   const silent = useLab((s) => !sounding(s.project.channels).includes(ch));
   const { pattern, resting } = useShown(ch);
+  const silence = useSilence(ch, resting);
   const slot = useLab((s) => slotLetter(s.project.channels[ch].slots.indexOf(pattern.id)));
   const pads = useRef<HTMLDivElement>(null);
   const lit = useRef<Element | null>(null);
@@ -140,7 +158,10 @@ const Row = memo(function Row({ ch, from, zoom }: { ch: ChannelId; from: number;
         <span className="num hidden w-3 text-[11px] font-bold text-fog phone:inline" title={`Pattern ${slot}: ${pattern.name}`}>{resting ? '' : slot}</span>
       </button>
       <div className="hidden items-center phone:flex"><MuteSolo ch={ch} onMute={() => toggleMute(ch)} onSolo={(only) => toggleSolo(ch, only)} /></div>
-      <Pads ref={pads} pattern={pattern} from={from} zoom={zoom} dim={silent || resting} label={info.name} />
+      <div className="relative flex min-w-0 flex-1 items-stretch">
+        <Pads ref={pads} pattern={pattern} from={from} zoom={zoom} dim={silent || resting} label={info.name} />
+        {silence && <span className="num pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md bg-[#101214e0] px-2 py-0.5 text-[12px] font-semibold text-mist">{silence}</span>}
+      </div>
     </div>
   );
 });

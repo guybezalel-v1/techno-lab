@@ -16,7 +16,7 @@ import { euclidNotes, randomPattern, setLength, shiftNotes, varyPattern } from '
 import { cleanPattern, duplicateProject, FILE_KIND, readProject, safeFileName, tidy } from '../core/project.ts';
 import { patternToMidi, songToMidi } from '../core/midi.ts';
 import { bytesEntry, textEntry } from '../core/zip.ts';
-import { sectionStarts, songBars } from '../core/timing.ts';
+import { clock, fullFrom, sectionStarts, songBars, stepSeconds } from '../core/timing.ts';
 import { renderKitSample, SAMPLE_KIT } from '../core/sample-kit.ts';
 import type { SampleData } from '../dsp/fx-voices.ts';
 import type { PlayMode } from '../dsp/engine.ts';
@@ -532,25 +532,31 @@ export async function deleteSample(id: string): Promise<void> {
 
 // ---------------------------------------------------------------------- tracks
 
-function openProject(project: Project, options: { dirty: boolean; stored?: boolean }): void {
+function openProject(project: Project, options: { dirty: boolean; stored?: boolean; from?: number }): void {
   endGesture();
   const { project: old, past, playing } = get();
   for (const c of Object.values(project.channels)) if (c.sample) loadSample(c.sample);
-  cue = 0;
+  cue = options.from ?? 0;
   set({
     project, past: [...past.slice(-60), old], future: [], dirty: options.dirty, saved: options.stored ? 'saved' : 'unsaved', liveNow: {}, liveNext: {}, follow: true,
     loop: { on: false, start: 0, end: 0 }, mode: 'song', automation: `${(['acid', 'lead', 'arp', 'pad'] as const).find((c) => !project.channels[c].mute) ?? 'bass'}.cut`,
   });
   host.post({ t: 'loop', on: false, start: 0, end: 0 });
   resetPerf();
-  if (playing) void play(0);
+  if (playing) void play();
 }
 
 /** Compose at once, then let the worker set the faders. Hands off if they were moved meanwhile. */
 export function composeTrack(spec: MusicSpec, prompt = ''): Project {
   const project = composeProject(spec, { prompt });
-  openProject(project, { dirty: true });
-  toast(`Wrote "${project.name}"`, { undo: true });
+  // An intro can be a kick on its own for a while, which sounds like a fault right after pressing Create.
+  const from = fullFrom(project);
+  openProject(project, { dirty: true, from });
+  const intro = (): void => {
+    rewind();
+    if (!get().playing) void play();
+  };
+  toast(from ? `Wrote "${project.name}". It starts at ${clock(from * stepSeconds(project.bpm))}, with most parts in.` : `Wrote "${project.name}"`, { undo: true, ...(from ? { action: { label: 'Play the intro', run: intro } } : {}) });
   set({ balancing: true });
   balanceInBackground(project).then((mixed) => {
     const now = get().project;

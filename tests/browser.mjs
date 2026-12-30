@@ -263,6 +263,34 @@ check('writes a full track from the example prompt', async () => {
   assert.ok(rms(L) > 0.004);
 });
 
+check('a new track plays most of its parts at once, on a phone too', async () => {
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    const t = await open({ width, height });
+    const phone = width < 760;
+    const live = () => t.page.evaluate(() => [...document.querySelectorAll('.pads')].filter((p) => !p.classList.contains('dim')).length);
+    if (phone) await t.view('Create');
+    await t.button('Create track').click();
+    await t.page.getByText(/^Wrote ".*with most parts in\.$/).waitFor();
+    if (phone) await t.view('Steps');
+    await t.button('Play').click();
+    await t.wait(2500);
+    assert.ok(await live() >= 5, `${await live()} rows play`);
+    await t.button('Play the intro').click();
+    await t.wait(1500);
+    assert.ok(await t.page.getByText(/^Comes in at \d+:\d\d$/).count() > 3, 'waiting rows say when they come in');
+    if (process.env.SHOTS) await t.page.screenshot({ path: `${process.env.SHOTS}/intro-${width}.png` });
+    // Creating another one while playing goes straight to its full part.
+    if (phone) await t.view('Create');
+    await t.button('Create track').click();
+    if (phone) await t.view('Steps');
+    await t.wait(2500);
+    assert.ok(await live() >= 5);
+    if (process.env.SHOTS) await t.page.screenshot({ path: `${process.env.SHOTS}/full-${width}.png` });
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+  }
+});
+
 check('style, length, mood, key, structure and seed all steer the generator', async () => {
   const t = await open();
   await t.page.getByLabel('Describe your track').fill('');

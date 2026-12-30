@@ -22,6 +22,7 @@ export interface Toast {
   text: string;
   tone: 'info' | 'error';
   undo?: boolean;
+  action?: { label: string; run: () => void };
 }
 
 export interface LogEntry {
@@ -145,10 +146,10 @@ export const set = useLab.setState;
 let ids = 0;
 export const uid = (): number => ++ids;
 
-export function toast(text: string, options: { tone?: Toast['tone']; undo?: boolean } = {}): void {
-  const t: Toast = { id: uid(), text, tone: options.tone ?? 'info', ...(options.undo ? { undo: true } : {}) };
+export function toast(text: string, options: { tone?: Toast['tone']; undo?: boolean; action?: Toast['action'] } = {}): void {
+  const t: Toast = { id: uid(), text, tone: options.tone ?? 'info', ...(options.undo ? { undo: true } : {}), ...(options.action ? { action: options.action } : {}) };
   set((s) => ({ toasts: [...s.toasts.slice(-2), t] }));
-  setTimeout(() => dismiss(t.id), t.tone === 'error' ? 9000 : 4200);
+  setTimeout(() => dismiss(t.id), t.tone === 'error' || t.action ? 9000 : 4200);
 }
 export const dismiss = (id: number): void => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
 export const fail = (e: unknown): void => toast(e instanceof Error ? e.message : String(e), { tone: 'error' });

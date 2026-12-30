@@ -236,6 +236,10 @@ function Toasts(): ReactNode {
       {toasts.map((t) => (
         <div key={t.id} className={`pop pointer-events-auto flex max-w-md items-center gap-2 rounded-lg py-1.5 pr-1.5 pl-3.5 font-semibold shadow-[0_8px_30px_#000b] ${t.tone === 'error' ? 'bg-[#4a1f1b] text-[#ffd9d4]' : 'bg-lamp text-[#14161a]'}`}>
           <span className="min-w-0 wrap-break-word">{t.text}</span>
+          {t.action && <button type="button" className="flex-none rounded-md px-2 py-1 underline underline-offset-2" onClick={() => {
+            t.action?.run();
+            dismiss(t.id);
+          }}>{t.action.label}</button>}
           {t.undo && <button type="button" className="rounded-md px-2 py-1 underline underline-offset-2" onClick={() => {
             undo();
             dismiss(t.id);

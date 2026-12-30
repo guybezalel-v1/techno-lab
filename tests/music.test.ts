@@ -9,7 +9,7 @@ import { DEMOS, openDemo } from '../src/core/demos.ts';
 import { resizeSection } from '../src/core/arrange.ts';
 import { hash01, Rng } from '../src/core/rng.ts';
 import { buildChord, degreeToMidi, euclid, inScale, mod, NOTE_NAMES, parseNote, SCALES, snapToScale, voiceLead } from '../src/core/theory.ts';
-import { chancePasses, heldLength, songBars, songSeconds, swingPoint, swingUnwarp, swingWarp, unrollSong } from '../src/core/timing.ts';
+import { chancePasses, fullFrom, heldLength, nextEntry, songBars, songSeconds, swingPoint, swingUnwarp, swingWarp, unrollSong } from '../src/core/timing.ts';
 import { euclidNotes, randomPattern, setLength, shiftNotes, varyPattern } from '../src/core/variation.ts';
 import { note } from './helpers.ts';
 
@@ -195,6 +195,23 @@ test('a new take always brings new notes, and another sound unless told to keep 
         const twice = newTake(once, ch, { salt: 'b', tags: [tag] });
         assert.ok(played(twice, ch) !== played(once, ch) || twice.channels[ch].preset !== once.channels[ch].preset, `${g} ${ch} ${name}`);
       }
+    }
+  }
+});
+
+test('a new track starts where most parts play, and rows know when they come in', () => {
+  for (const g of GENRE_IDS) for (const minutes of [1, 3, 6, 15]) for (let seed = 1; seed <= 8; seed++) {
+    const p = composeProject(specFor(g, seed, { minutes }));
+    const heard = CHANNEL_IDS.filter((c) => !p.channels[c].mute && c !== 'fx');
+    const from = fullFrom(p);
+    const blocks = p.sections.flatMap((s) => s.cells.kick.map((_, k) => heard.filter((c) => s.cells[c][k])));
+    const at = blocks[from / CELL_STEPS] as ChannelId[];
+    assert.ok(at.includes('kick') && at.length >= 0.55 * Math.max(...blocks.map((b) => b.length)), `${g} ${minutes} ${seed}`);
+    assert.ok(at.length >= 4, `${g} ${minutes} ${seed}: only ${at.join(', ')}`);
+    assert.ok((from * 15) / p.bpm <= Math.min(75, minutes * 40), `${g} ${minutes} ${seed} starts at ${(from * 15) / p.bpm} s`);
+    for (const c of heard) {
+      const first = blocks.findIndex((b) => b.includes(c));
+      assert.equal(nextEntry(p.sections, c, 0, -1), first < 0 ? null : first * CELL_STEPS);
     }
   }
 });
